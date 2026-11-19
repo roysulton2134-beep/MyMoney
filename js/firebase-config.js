@@ -27,18 +27,29 @@ if (typeof firebase !== 'undefined') {
   }
 }
 
+// Helper timeout agar UI tidak macet saat jaringan lambat/offline
+function withTimeout(promise, ms = 6000) {
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => setTimeout(() => reject(new Error('Koneksi timeout')), ms))
+  ]);
+}
+
 // Helper Sinkronisasi Cloud Firestore
 const FirebaseCloud = {
   getDb() {
     return window.firebaseDb || firebaseDb;
   },
 
-  // Simpan / Perbarui transaksi ke Firestore di awan
+  // Simpan / Perbarui transaksi ke Firestore
   async saveTransaction(userId, tx) {
     const db = this.getDb();
-    if (!db || !userId) return false;
+    if (!db || !userId || !tx || !tx.id) return false;
     try {
-      await db.collection("users").doc(userId).collection("transactions").doc(tx.id).set(tx);
+      await withTimeout(
+        db.collection("users").doc(userId).collection("transactions").doc(tx.id).set(tx),
+        6000
+      );
       return true;
     } catch (e) {
       console.warn("Gagal menyinkronkan transaksi ke Firestore:", e);
@@ -49,9 +60,12 @@ const FirebaseCloud = {
   // Hapus transaksi dari Firestore
   async deleteTransaction(userId, txId) {
     const db = this.getDb();
-    if (!db || !userId) return false;
+    if (!db || !userId || !txId) return false;
     try {
-      await db.collection("users").doc(userId).collection("transactions").doc(txId).delete();
+      await withTimeout(
+        db.collection("users").doc(userId).collection("transactions").doc(txId).delete(),
+        6000
+      );
       return true;
     } catch (e) {
       console.warn("Gagal menghapus transaksi dari Firestore:", e);
@@ -59,35 +73,44 @@ const FirebaseCloud = {
     }
   },
 
-  // Ambil transaksi dari Firestore untuk sinkronisasi antar perangkat
+  // Ambil transaksi user dari Firestore (mengembalikan array [] jika kosong, null jika offline/error)
   async fetchTransactions(userId) {
     const db = this.getDb();
     if (!db || !userId) return null;
     try {
-      const snapshot = await db.collection("users").doc(userId).collection("transactions").get();
-      if (snapshot.empty) return null;
+      const snapshot = await withTimeout(
+        db.collection("users").doc(userId).collection("transactions").get(),
+        7000
+      );
+      if (snapshot.empty) return [];
       const list = [];
       snapshot.forEach(doc => list.push(doc.data()));
       return list;
     } catch (e) {
-      console.warn("Gagal mengambil data dari Firestore:", e);
+      console.warn("Gagal mengambil data transaksi dari Firestore:", e);
       return null;
     }
   },
 
-  // Simpan / update kredensial akun pengguna ke Firestore
+  // Simpan / perbarui data akun pengguna ke Firestore secara otomatis
   async saveUser(user) {
     const db = this.getDb();
-    if (!db || !user || !user.id) return false;
+    if (!db || !user || !user.id || !user.username) return false;
     try {
-      await db.collection("system_accounts").doc(user.id).set({
+      const payload = {
         id: user.id,
-        name: user.name || 'Akun Saya',
+        name: user.name || user.username,
         username: user.username,
+        usernameLower: user.username.trim().toLowerCase(),
         password: user.password,
         avatar: user.avatar || 'logo_sultan',
+        createdAt: user.createdAt || Date.now(),
         updatedAt: user.updatedAt || Date.now()
-      }, { merge: true });
+      };
+      await withTimeout(
+        db.collection("system_accounts").doc(user.id).set(payload, { merge: true }),
+        6000
+      );
       return true;
     } catch (e) {
       console.warn("Gagal menyinkronkan akun ke Firestore:", e);
@@ -95,24 +118,52 @@ const FirebaseCloud = {
     }
   },
 
-  // Ambil semua akun pengguna dari Firestore untuk sinkronisasi kredensial lintas perangkat
-  async fetchUsers() {
+  // Cari 1 akun berdasarkan username (case-insensitive) tanpa mengunduh semua user lain
+  async findUserByUsername(username) {
     const db = this.getDb();
-    if (!db) return null;
+    const cleanLower = (username || '').trim().toLowerCase();
+    if (!db || !cleanLower) return { ok: false, user: null };
     try {
-      const snapshot = await db.collection("system_accounts").get();
-      if (snapshot.empty) return null;
-      const list = [];
+      const snapshot = await withTimeout(
+        db.collection("system_accounts")
+          .where("usernameLower", "==", cleanLower)
+          .limit(1)
+          .get(),
+        6000
+      );
+      if (snapshot.empty) {
+        return { ok: true, user: null };
+      }
+      let found = null;
       snapshot.forEach(doc => {
         const d = doc.data();
-        if (d.id && d.username && d.password) {
-          list.push(d);
+        if (d && d.id && d.username && d.password) {
+          found = d;
         }
       });
-      return list.length > 0 ? list : null;
+      return { ok: true, user: found };
     } catch (e) {
-      console.warn("Gagal mengambil data akun dari Firestore:", e);
-      return null;
+      console.warn("Gagal mencari akun di Firestore:", e);
+      return { ok: false, user: null, error: e };
+    }
+  },
+
+  // Ambil 1 akun berdasarkan ID untuk sinkronisasi profil lintas perangkat
+  async fetchUserById(userId) {
+    const db = this.getDb();
+    if (!db || !userId) return { ok: false, user: null };
+    try {
+      const doc = await withTimeout(
+        db.collection("system_accounts").doc(userId).get(),
+        6000
+      );
+      if (!doc.exists) {
+        return { ok: true, user: null };
+      }
+      return { ok: true, user: doc.data() };
+    } catch (e) {
+      console.warn("Gagal mengambil profil akun dari Firestore:", e);
+      return { ok: false, user: null };
     }
   }
 };

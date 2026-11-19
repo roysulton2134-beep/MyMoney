@@ -101,8 +101,8 @@
                 <i data-lucide="crown" class="w-4 h-4"></i>
               </div>
               <div class="text-left hidden md:block">
-                <span class="text-xs font-bold text-slate-800 dark:text-slate-100 block leading-tight truncate max-w-[110px]" id="navUserName">Akun 1</span>
-                <span class="text-[10px] text-amber-700 dark:text-amber-400 font-semibold leading-tight" id="navUserHandle">@aa</span>
+                <span class="text-xs font-bold text-slate-800 dark:text-slate-100 block leading-tight truncate max-w-[110px]" id="navUserName">Pengguna</span>
+                <span class="text-[10px] text-amber-700 dark:text-amber-400 font-semibold leading-tight" id="navUserHandle">@user</span>
               </div>
               <i data-lucide="user-pen" class="w-3.5 h-3.5 text-amber-700 dark:text-amber-400 hidden sm:block"></i>
             </button>
@@ -114,7 +114,7 @@
     </div>
   </header>
 
-  <!-- ================= LOGIN SECTION (Visible when logged out) ================= -->
+  <!-- ================= AUTH SECTION: LOGIN & REGISTER (Visible when logged out) ================= -->
   <section id="loginSection" class="flex-1 flex items-center justify-center p-4 sm:p-6 my-auto">
     <div class="max-w-md w-full bg-white dark:bg-slate-900 rounded-3xl shadow-xl shadow-slate-200/60 dark:shadow-none border border-slate-200/90 dark:border-slate-800 p-6 sm:p-8 backdrop-blur-md relative overflow-hidden transition-colors">
       
@@ -122,21 +122,33 @@
       <div class="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-amber-400 via-amber-500 to-yellow-400"></div>
 
       <!-- Icon & Header -->
-      <div class="text-center mb-6">
+      <div class="text-center mb-5">
         <div class="relative w-16 h-16 sm:w-20 sm:h-20 mx-auto rounded-3xl overflow-hidden shadow-lg shadow-amber-500/15 border-2 border-amber-200 dark:border-amber-500/40 bg-white p-0.5 mb-3 flex items-center justify-center">
           <img src="assets/logo.jpg" alt="My Money Logo" class="w-full h-full object-contain rounded-2xl">
         </div>
-        <h2 class="text-2xl font-black text-slate-900 dark:text-white tracking-tight">Masuk ke My Money</h2>
-        <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">Kelola arus kas & rekapitulasi keuangan Anda</p>
+        <h2 id="authHeading" class="text-2xl font-black text-slate-900 dark:text-white tracking-tight">Masuk ke My Money</h2>
+        <p id="authSubheading" class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">Kelola arus kas &amp; rekapitulasi keuangan Anda</p>
+      </div>
+
+      <!-- Mode Switcher: Masuk / Daftar Akun -->
+      <div class="flex gap-1.5 p-1 bg-slate-100 dark:bg-slate-800/90 rounded-2xl mb-5 border border-slate-200/70 dark:border-slate-700/70">
+        <button type="button" id="authTabLogin" onclick="switchAuthTab('login')" class="flex-1 py-2 text-xs sm:text-sm font-bold rounded-xl bg-white dark:bg-slate-900 text-amber-600 dark:text-amber-400 shadow-xs transition-all flex items-center justify-center gap-1.5">
+          <i data-lucide="log-in" class="w-4 h-4"></i>
+          <span>Masuk</span>
+        </button>
+        <button type="button" id="authTabRegister" onclick="switchAuthTab('register')" class="flex-1 py-2 text-xs sm:text-sm font-semibold rounded-xl text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-all flex items-center justify-center gap-1.5">
+          <i data-lucide="user-plus" class="w-4 h-4"></i>
+          <span>Daftar Akun</span>
+        </button>
       </div>
 
       <!-- Error Alert Banner -->
       <div id="loginErrorAlert" class="hidden mb-4 p-3 bg-rose-50 dark:bg-rose-950/70 border border-rose-200 dark:border-rose-900 rounded-xl text-rose-700 dark:text-rose-300 text-xs sm:text-sm font-medium flex items-center gap-2">
         <i data-lucide="alert-circle" class="w-4 h-4 shrink-0 text-rose-600 dark:text-rose-400"></i>
-        <span id="loginErrorMessage">Username atau password salah!</span>
+        <span id="loginErrorMessage">Terjadi kesalahan!</span>
       </div>
 
-      <!-- Login Form (Clean & Secure - No credentials exposed) -->
+      <!-- Login Form -->
       <form id="loginForm" class="space-y-4">
         <div>
           <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5">Username</label>
@@ -144,7 +156,7 @@
             <span class="absolute left-3.5 top-3 text-slate-400">
               <i data-lucide="user" class="w-4 h-4"></i>
             </span>
-            <input type="text" id="loginUsername" required autocomplete="username" placeholder="Masukkan username" class="w-full bg-slate-50 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 rounded-xl pl-10 pr-4 py-2.5 text-sm font-medium text-slate-800 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500 transition-all">
+            <input type="text" id="loginUsername" required autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Masukkan username" class="w-full bg-slate-50 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 rounded-xl pl-10 pr-4 py-2.5 text-sm font-medium text-slate-800 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500 transition-all">
           </div>
         </div>
 
@@ -161,10 +173,73 @@
           </div>
         </div>
 
-        <button type="submit" class="w-full mt-2 py-3 px-4 text-sm font-bold text-white bg-gradient-to-r from-amber-500 via-amber-600 to-yellow-500 hover:from-amber-600 hover:to-yellow-600 active:scale-[0.99] rounded-xl shadow-md shadow-amber-500/20 transition-all flex items-center justify-center gap-2">
+        <button type="submit" id="loginSubmitBtn" class="w-full mt-2 py-3 px-4 text-sm font-bold text-white bg-gradient-to-r from-amber-500 via-amber-600 to-yellow-500 hover:from-amber-600 hover:to-yellow-600 active:scale-[0.99] rounded-xl shadow-md shadow-amber-500/20 transition-all flex items-center justify-center gap-2">
           <i data-lucide="log-in" class="w-4 h-4"></i>
           <span>Masuk Sekarang</span>
         </button>
+
+        <p class="text-center text-xs text-slate-500 dark:text-slate-400 pt-1">
+          Belum punya akun?
+          <button type="button" onclick="switchAuthTab('register')" class="font-bold text-amber-600 dark:text-amber-400 hover:underline">Buat akun sendiri</button>
+        </p>
+      </form>
+
+      <!-- Register Form (Hidden by default) -->
+      <form id="registerForm" class="hidden space-y-3.5">
+        <!-- Quick Avatar Template Picker -->
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">Pilih Logo Profil</label>
+            <span class="text-[11px] font-semibold text-amber-600 dark:text-amber-400" id="regAvatarLabel">Sultan Gold</span>
+          </div>
+          <div id="regAvatarGrid" class="flex items-center gap-2 overflow-x-auto p-1.5 bg-slate-50 dark:bg-slate-800/70 rounded-xl border border-slate-200 dark:border-slate-700/80">
+            <!-- Populated by JS -->
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1">Nama Profil *</label>
+          <div class="relative">
+            <span class="absolute left-3.5 top-2.5 text-slate-400">
+              <i data-lucide="user-pen" class="w-4 h-4"></i>
+            </span>
+            <input type="text" id="regName" required autocomplete="name" placeholder="Contoh: Budi Santoso" class="w-full bg-slate-50 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 rounded-xl pl-10 pr-4 py-2 text-sm font-medium text-slate-800 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500 transition-all">
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1">Username *</label>
+          <div class="relative">
+            <span class="absolute left-3.5 top-2.5 text-slate-400">
+              <i data-lucide="at-sign" class="w-4 h-4"></i>
+            </span>
+            <input type="text" id="regUsername" required autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Minimal 3 karakter, tanpa spasi" class="w-full bg-slate-50 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 rounded-xl pl-10 pr-4 py-2 text-sm font-medium text-slate-800 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500 transition-all">
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1">Password *</label>
+          <div class="relative">
+            <span class="absolute left-3.5 top-2.5 text-slate-400">
+              <i data-lucide="lock" class="w-4 h-4"></i>
+            </span>
+            <input type="password" id="regPassword" required autocomplete="new-password" placeholder="Minimal 4 karakter" class="w-full bg-slate-50 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 rounded-xl pl-10 pr-10 py-2 text-sm font-medium text-slate-800 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500 transition-all">
+            <button type="button" onclick="togglePasswordVisibility('regPassword', 'eyeIconReg')" class="absolute right-3.5 top-2.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
+              <i id="eyeIconReg" data-lucide="eye" class="w-4 h-4"></i>
+            </button>
+          </div>
+          <p class="text-[11px] text-slate-400 dark:text-slate-500 mt-1">Simpan &amp; ingat baik-baik username dan password Anda.</p>
+        </div>
+
+        <button type="submit" id="regSubmitBtn" class="w-full mt-1 py-3 px-4 text-sm font-bold text-white bg-gradient-to-r from-emerald-500 via-emerald-600 to-teal-500 hover:from-emerald-600 hover:to-teal-600 active:scale-[0.99] rounded-xl shadow-md shadow-emerald-500/20 transition-all flex items-center justify-center gap-2">
+          <i data-lucide="user-plus" class="w-4 h-4"></i>
+          <span>Buat Akun &amp; Masuk</span>
+        </button>
+
+        <p class="text-center text-xs text-slate-500 dark:text-slate-400 pt-1">
+          Sudah punya akun?
+          <button type="button" onclick="switchAuthTab('login')" class="font-bold text-amber-600 dark:text-amber-400 hover:underline">Masuk di sini</button>
+        </p>
       </form>
 
       <!-- Designed by roi -->
@@ -188,7 +263,7 @@
         </div>
         <div class="min-w-0">
           <div class="flex items-center gap-2">
-            <h2 class="text-sm sm:text-base font-bold text-slate-800 dark:text-white truncate" id="dashboardGreeting">Halo, Akun 1! 👋</h2>
+            <h2 class="text-sm sm:text-base font-bold text-slate-800 dark:text-white truncate" id="dashboardGreeting">Halo, Pengguna! 👋</h2>
             <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 hidden sm:inline-block">Aktif</span>
           </div>
           <p class="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 truncate">Kelola rekapitulasi keuangan Anda dengan rapi hari ini.</p>
@@ -627,8 +702,8 @@
             <i data-lucide="crown" class="w-6 h-6"></i>
           </div>
           <div>
-            <span class="text-sm font-bold text-slate-800 dark:text-slate-100 block" id="profileBadgeName">Akun 1</span>
-            <span class="text-xs text-slate-500 dark:text-slate-400">Username: <strong class="text-amber-600 dark:text-amber-400" id="profileBadgeUsername">aa</strong></span>
+            <span class="text-sm font-bold text-slate-800 dark:text-slate-100 block" id="profileBadgeName">Pengguna</span>
+            <span class="text-xs text-slate-500 dark:text-slate-400">Username: <strong class="text-amber-600 dark:text-amber-400" id="profileBadgeUsername">user</strong></span>
           </div>
         </div>
         <span class="text-[10px] font-semibold px-2 py-0.5 bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 rounded-full">Aktif</span>
@@ -668,7 +743,7 @@
             <span class="absolute left-3.5 top-2.5 text-slate-400">
               <i data-lucide="at-sign" class="w-4 h-4"></i>
             </span>
-            <input type="text" id="editUsername" required placeholder="Ketik username akun" class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl pl-10 pr-4 py-2 text-sm font-medium text-slate-800 dark:text-white focus:bg-white dark:focus:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500">
+            <input type="text" id="editUsername" required autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Ketik username akun" class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl pl-10 pr-4 py-2 text-sm font-medium text-slate-800 dark:text-white focus:bg-white dark:focus:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500">
           </div>
           <p class="text-[11px] text-slate-400 dark:text-slate-500 mt-1">Digunakan untuk login ke dalam aplikasi.</p>
         </div>

@@ -1,10 +1,11 @@
 /**
- * auth.js - Authentication & Account Management for My Money
- * Manages 4 predefined user accounts, active sessions, and credential updates.
+ * auth.js - Open Registration & Account Management for My Money
+ * Allows anyone to freely create their own account, auto-saves locally & to Cloud Firestore,
+ * and supports profile/credential updates without account count limits.
  */
 
-const MY_MONEY_USERS_KEY = 'my_money_users_v1';
-const MY_MONEY_SESSION_KEY = 'my_money_session_v1';
+const MY_MONEY_USERS_KEY = 'my_money_users_v2';
+const MY_MONEY_SESSION_KEY = 'my_money_session_v2';
 
 // 16 Template Logo Avatar Keren & Modern
 const AVATAR_TEMPLATES = [
@@ -31,81 +32,56 @@ function getAvatarTemplate(avatarId) {
   return AVATAR_TEMPLATES.find(t => t.id === avatarId) || AVATAR_TEMPLATES[0];
 }
 
-// 4 Akun Bawaan Awal
-const INITIAL_ACCOUNTS = [
-  { id: 'user_1', name: 'Akun 1', username: 'aa', password: 'aa1', avatar: 'logo_sultan' },
-  { id: 'user_2', name: 'Akun 2', username: 'ab', password: 'ab1', avatar: 'logo_wallet' },
-  { id: 'user_3', name: 'Akun 3', username: 'ac', password: 'ac1', avatar: 'logo_rocket' },
-  { id: 'user_4', name: 'Akun 4', username: 'ad', password: 'ad1', avatar: 'logo_diamond' }
-];
-
 const AuthManager = {
   AVATAR_TEMPLATES,
   getAvatarTemplate,
 
-  // Inisialisasi daftar akun jika belum ada di localStorage
+  // Inisialisasi sistem auth (bersihkan sisa akun bawaan lama v1, tidak ada akun preset)
   init() {
     if (typeof localStorage === 'undefined') return;
     try {
-      const stored = localStorage.getItem(MY_MONEY_USERS_KEY);
-      if (!stored) {
-        localStorage.setItem(MY_MONEY_USERS_KEY, JSON.stringify(INITIAL_ACCOUNTS));
+      // Hapus seluruh sisa akun preset lama (v1) agar benar-benar bersih
+      const legacyKeys = [
+        'my_money_users_v1',
+        'my_money_session_v1',
+        'my_money_transactions_user_1',
+        'my_money_transactions_user_2',
+        'my_money_transactions_user_3',
+        'my_money_transactions_user_4'
+      ];
+      legacyKeys.forEach(k => localStorage.removeItem(k));
+
+      if (!localStorage.getItem(MY_MONEY_USERS_KEY)) {
+        localStorage.setItem(MY_MONEY_USERS_KEY, JSON.stringify([]));
       }
     } catch (e) {
-      console.error('Gagal menginisialisasi akun pengguna', e);
+      console.error('Gagal menginisialisasi penyimpanan akun', e);
     }
-    // Sinkronisasi akun lintas perangkat melalui Cloud Firestore
-    this.syncUsersWithCloud().catch(() => {});
+
+    // Sinkronkan profil user aktif & akun offline yang belum terkirim ke Cloud
+    this.syncCurrentUserWithCloud().catch(() => {});
   },
 
-  // Sinkronisasi kredensial akun dari dan ke Firestore
-  async syncUsersWithCloud() {
-    if (typeof FirebaseCloud === 'undefined') return;
-    try {
-      const cloudUsers = await FirebaseCloud.fetchUsers();
-      if (cloudUsers && cloudUsers.length > 0) {
-        const localUsers = this.getUsers();
-        const merged = localUsers.map(lu => {
-          const cu = cloudUsers.find(c => c.id === lu.id);
-          if (cu) {
-            return (cu.updatedAt || 0) >= (lu.updatedAt || 0) ? { ...lu, ...cu } : lu;
-          }
-          return lu;
-        });
-        localStorage.setItem(MY_MONEY_USERS_KEY, JSON.stringify(merged));
-      } else {
-        const currentUsers = this.getUsers();
-        for (const u of currentUsers) {
-          await FirebaseCloud.saveUser(u);
-        }
-      }
-    } catch (e) {
-      console.warn('Gagal sinkron akun dengan Cloud:', e);
-    }
-  },
-
-  // Mengambil semua akun
+  // Mengambil daftar akun yang tersimpan lokal di perangkat ini
   getUsers() {
-    this.init();
+    if (typeof localStorage === 'undefined') return [];
     try {
-      if (typeof localStorage === 'undefined') return [...INITIAL_ACCOUNTS];
       const data = localStorage.getItem(MY_MONEY_USERS_KEY);
-      const list = data ? JSON.parse(data) : [...INITIAL_ACCOUNTS];
-      return list.map((u, i) => {
-        const defaultAvatar = INITIAL_ACCOUNTS[i] ? INITIAL_ACCOUNTS[i].avatar : 'logo_sultan';
-        return {
-          name: u.name || `Akun ${i + 1}`,
-          avatar: u.avatar || defaultAvatar,
-          ...u
-        };
-      });
+      const list = data ? JSON.parse(data) : [];
+      if (!Array.isArray(list)) return [];
+      return list.map(u => ({
+        name: u.name || u.username || 'Pengguna',
+        avatar: u.avatar || 'logo_sultan',
+        ...u
+      }));
     } catch (e) {
-      return [...INITIAL_ACCOUNTS];
+      return [];
     }
   },
 
-  // Menyimpan daftar akun
+  // Menyimpan daftar akun ke localStorage
   saveUsers(users) {
+    if (typeof localStorage === 'undefined') return false;
     try {
       localStorage.setItem(MY_MONEY_USERS_KEY, JSON.stringify(users));
       return true;
@@ -115,36 +91,28 @@ const AuthManager = {
     }
   },
 
-  // Mengambil data user yang sedang login
-  getCurrentUser() {
-    try {
-      const session = localStorage.getItem(MY_MONEY_SESSION_KEY);
-      if (!session) return null;
-      const { userId } = JSON.parse(session);
-      const users = this.getUsers();
-      const freshUser = users.find(u => u.id === userId);
-      return freshUser || null;
-    } catch (e) {
-      return null;
+  // Tambah atau perbarui 1 akun di penyimpanan lokal
+  upsertLocalUser(user) {
+    const users = this.getUsers();
+    const idx = users.findIndex(u => u.id === user.id);
+    const normalized = {
+      name: user.name || user.username,
+      avatar: user.avatar || 'logo_sultan',
+      ...user,
+      usernameLower: (user.username || '').trim().toLowerCase()
+    };
+    if (idx >= 0) {
+      users[idx] = { ...users[idx], ...normalized };
+    } else {
+      users.push(normalized);
     }
+    this.saveUsers(users);
+    return normalized;
   },
 
-  // Login dengan username & password
-  login(username, password) {
-    const users = this.getUsers();
-    const cleanUsername = (username || '').trim();
-
-    // Verifikasi username dan password
-    const user = users.find(u => u.username === cleanUsername && u.password === password);
-
-    if (!user) {
-      return {
-        success: false,
-        message: 'Username atau password salah! Pastikan data akun benar.'
-      };
-    }
-
-    // Buat sesi aktif
+  // Simpan sesi login aktif (tersimpan otomatis agar tetap masuk saat aplikasi dibuka ulang)
+  setSession(user) {
+    if (typeof localStorage === 'undefined' || !user) return false;
     try {
       const sessionData = {
         userId: user.id,
@@ -154,18 +122,222 @@ const AuthManager = {
         loginTime: Date.now()
       };
       localStorage.setItem(MY_MONEY_SESSION_KEY, JSON.stringify(sessionData));
-      window.dispatchEvent(new CustomEvent('auth:login', { detail: { user } }));
-      return { success: true, user };
+      return true;
     } catch (e) {
-      return { success: false, message: 'Gagal membuat sesi login di peramban.' };
+      return false;
     }
+  },
+
+  // Mengambil data user yang sedang login
+  getCurrentUser() {
+    if (typeof localStorage === 'undefined') return null;
+    try {
+      const sessionRaw = localStorage.getItem(MY_MONEY_SESSION_KEY);
+      if (!sessionRaw) return null;
+      const session = JSON.parse(sessionRaw);
+      if (!session || !session.userId) return null;
+      const users = this.getUsers();
+      const freshUser = users.find(u => u.id === session.userId);
+      return freshUser || null;
+    } catch (e) {
+      return null;
+    }
+  },
+
+  // Sinkronkan profil user aktif dan akun tertunda dengan Cloud Firestore
+  async syncCurrentUserWithCloud() {
+    if (typeof FirebaseCloud === 'undefined') return;
+
+    // 1. Kirim akun lokal yang belum tersinkron ke Firestore (misal dibuat saat offline)
+    const localUsers = this.getUsers();
+    for (const u of localUsers) {
+      if (u.cloudSynced === false) {
+        const ok = await FirebaseCloud.saveUser(u);
+        if (ok) {
+          this.upsertLocalUser({ ...u, cloudSynced: true });
+        }
+      }
+    }
+
+    // 2. Perbarui profil user yang sedang aktif dari Cloud jika ada perubahan di perangkat lain
+    const current = this.getCurrentUser();
+    if (!current) return;
+
+    const res = await FirebaseCloud.fetchUserById(current.id);
+    if (res.ok && res.user) {
+      const cu = res.user;
+      if ((cu.updatedAt || 0) > (current.updatedAt || 0)) {
+        const updated = this.upsertLocalUser({ ...cu, cloudSynced: true });
+        this.setSession(updated);
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('auth:updated', { detail: { user: updated } }));
+        }
+      } else if ((current.updatedAt || 0) > (cu.updatedAt || 0)) {
+        await FirebaseCloud.saveUser(current);
+      }
+    }
+  },
+
+  // Buat Akun Baru (Terbuka untuk semua orang tanpa batas, tersimpan otomatis)
+  async register({ name, username, password, avatar }) {
+    const cleanName = (name || '').trim();
+    const cleanUsername = (username || '').trim();
+    const cleanPassword = (password || '').trim();
+
+    if (cleanName.length < 2) {
+      return { success: false, message: 'Nama profil minimal 2 karakter.' };
+    }
+    if (cleanUsername.length < 3) {
+      return { success: false, message: 'Username minimal 3 karakter.' };
+    }
+    if (/\s/.test(cleanUsername)) {
+      return { success: false, message: 'Username tidak boleh mengandung spasi.' };
+    }
+    if (cleanPassword.length < 4) {
+      return { success: false, message: 'Password minimal 4 karakter.' };
+    }
+
+    const cleanLower = cleanUsername.toLowerCase();
+
+    // Cek ketersediaan username di Cloud Firestore terlebih dahulu
+    if (typeof FirebaseCloud !== 'undefined' && typeof FirebaseCloud.findUserByUsername === 'function') {
+      const cloudCheck = await FirebaseCloud.findUserByUsername(cleanUsername);
+      if (cloudCheck.ok && cloudCheck.user) {
+        return {
+          success: false,
+          message: `Username "${cleanUsername}" sudah digunakan. Silakan pilih username lain!`
+        };
+      }
+    }
+
+    // Cek juga di penyimpanan lokal perangkat
+    const localUsers = this.getUsers();
+    const localDup = localUsers.some(u => (u.username || '').toLowerCase() === cleanLower);
+    if (localDup) {
+      return {
+        success: false,
+        message: `Username "${cleanUsername}" sudah terdaftar. Silakan gunakan username lain!`
+      };
+    }
+
+    const now = Date.now();
+    const newUser = {
+      id: 'user_' + now + '_' + Math.random().toString(36).substring(2, 8),
+      name: cleanName,
+      username: cleanUsername,
+      usernameLower: cleanLower,
+      password: cleanPassword,
+      avatar: avatar || 'logo_sultan',
+      createdAt: now,
+      updatedAt: now,
+      cloudSynced: false
+    };
+
+    // Simpan otomatis ke Cloud Firestore agar bisa dipakai di Web & Aplikasi Android
+    let synced = false;
+    if (typeof FirebaseCloud !== 'undefined' && typeof FirebaseCloud.saveUser === 'function') {
+      synced = await FirebaseCloud.saveUser(newUser);
+    }
+    newUser.cloudSynced = synced;
+
+    // Simpan ke penyimpanan lokal & aktifkan sesi login otomatis
+    this.upsertLocalUser(newUser);
+    this.setSession(newUser);
+
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('auth:login', { detail: { user: newUser } }));
+    }
+
+    return {
+      success: true,
+      user: newUser,
+      message: synced
+        ? `Akun "${newUser.name}" berhasil dibuat & tersimpan otomatis!`
+        : `Akun "${newUser.name}" berhasil dibuat & tersimpan di perangkat!`
+    };
+  },
+
+  // Login dengan username & password (mendukung sinkron lintas perangkat Web & Android)
+  async login(username, password) {
+    const cleanUsername = (username || '').trim();
+    const cleanPassword = (password || '').trim();
+
+    if (!cleanUsername || !cleanPassword) {
+      return { success: false, message: 'Masukkan username dan password Anda.' };
+    }
+
+    const cleanLower = cleanUsername.toLowerCase();
+
+    // 1. Cek langsung ke Cloud Firestore jika online agar akun dari perangkat lain bisa masuk
+    if (typeof FirebaseCloud !== 'undefined' && typeof FirebaseCloud.findUserByUsername === 'function') {
+      const cloudRes = await FirebaseCloud.findUserByUsername(cleanUsername);
+      if (cloudRes.ok) {
+        if (cloudRes.user) {
+          if ((cloudRes.user.password || '').trim() === cleanPassword) {
+            const savedUser = this.upsertLocalUser({ ...cloudRes.user, cloudSynced: true });
+            this.setSession(savedUser);
+            if (typeof window !== 'undefined') {
+              window.dispatchEvent(new CustomEvent('auth:login', { detail: { user: savedUser } }));
+            }
+            return { success: true, user: savedUser };
+          }
+          return {
+            success: false,
+            message: 'Password salah! Periksa kembali password Anda.'
+          };
+        }
+
+        // Cloud tidak menemukan akun; cek apakah ada akun lokal yang dibuat saat offline
+        const localUsers = this.getUsers();
+        const unsyncedLocal = localUsers.find(
+          u => (u.username || '').toLowerCase() === cleanLower && u.cloudSynced === false
+        );
+        if (unsyncedLocal && (unsyncedLocal.password || '').trim() === cleanPassword) {
+          const synced = await FirebaseCloud.saveUser(unsyncedLocal);
+          const updated = this.upsertLocalUser({ ...unsyncedLocal, cloudSynced: synced });
+          this.setSession(updated);
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('auth:login', { detail: { user: updated } }));
+          }
+          return { success: true, user: updated };
+        }
+
+        return {
+          success: false,
+          message: 'Akun tidak ditemukan! Silakan periksa username atau daftar akun baru.'
+        };
+      }
+    }
+
+    // 2. Fallback Offline: cek cache lokal perangkat
+    const localUsers = this.getUsers();
+    const localUser = localUsers.find(
+      u => (u.username || '').toLowerCase() === cleanLower && (u.password || '').trim() === cleanPassword
+    );
+
+    if (!localUser) {
+      return {
+        success: false,
+        message: 'Username atau password salah, atau perangkat sedang offline dan akun belum tersimpan di perangkat ini.'
+      };
+    }
+
+    this.setSession(localUser);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('auth:login', { detail: { user: localUser } }));
+    }
+    return { success: true, user: localUser };
   },
 
   // Logout / Keluar
   logout() {
     try {
-      localStorage.removeItem(MY_MONEY_SESSION_KEY);
-      window.dispatchEvent(new CustomEvent('auth:logout'));
+      if (typeof localStorage !== 'undefined') {
+        localStorage.removeItem(MY_MONEY_SESSION_KEY);
+      }
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('auth:logout'));
+      }
       return true;
     } catch (e) {
       return false;
@@ -173,7 +345,7 @@ const AuthManager = {
   },
 
   // Perbarui Nama Profil, Avatar Logo Template, Username & Password
-  updateProfile(userId, { newName, newAvatar, newUsername, newPassword, currentPassword }) {
+  async updateProfile(userId, { newName, newAvatar, newUsername, newPassword, currentPassword }) {
     const users = this.getUsers();
     const userIndex = users.findIndex(u => u.id === userId);
 
@@ -181,14 +353,17 @@ const AuthManager = {
       return { success: false, message: 'Akun tidak ditemukan!' };
     }
 
-    const targetUser = users[userIndex];
+    const targetUser = { ...users[userIndex] };
     const cleanNewUsername = (newUsername || '').trim();
-    const isUsernameChanging = cleanNewUsername && cleanNewUsername !== targetUser.username;
-    const isPasswordChanging = Boolean(newPassword && newPassword.trim().length > 0);
+    const cleanNewPassword = (newPassword || '').trim();
+    const cleanCurrPassword = (currentPassword || '').trim();
+
+    const isUsernameChanging = Boolean(cleanNewUsername && cleanNewUsername !== targetUser.username);
+    const isPasswordChanging = cleanNewPassword.length > 0;
 
     // Jika username atau password diubah, wajib verifikasi password saat ini
     if (isUsernameChanging || isPasswordChanging) {
-      if (!currentPassword || targetUser.password !== currentPassword) {
+      if (!cleanCurrPassword || (targetUser.password || '').trim() !== cleanCurrPassword) {
         return {
           success: false,
           message: 'Password saat ini salah! Diperlukan untuk verifikasi perubahan username atau kata sandi.'
@@ -198,19 +373,43 @@ const AuthManager = {
 
     // Validasi & terapkan username baru jika diganti
     if (isUsernameChanging) {
-      const isUsernameTaken = users.some(u => u.id !== userId && u.username.toLowerCase() === cleanNewUsername.toLowerCase());
-      if (isUsernameTaken) {
+      if (cleanNewUsername.length < 3) {
+        return { success: false, message: 'Username baru minimal 3 karakter.' };
+      }
+      if (/\s/.test(cleanNewUsername)) {
+        return { success: false, message: 'Username tidak boleh mengandung spasi.' };
+      }
+
+      if (typeof FirebaseCloud !== 'undefined' && typeof FirebaseCloud.findUserByUsername === 'function') {
+        const cloudCheck = await FirebaseCloud.findUserByUsername(cleanNewUsername);
+        if (cloudCheck.ok && cloudCheck.user && cloudCheck.user.id !== userId) {
+          return {
+            success: false,
+            message: `Username "${cleanNewUsername}" sudah digunakan oleh pengguna lain. Silakan pilih username lain!`
+          };
+        }
+      }
+
+      const isTakenLocal = users.some(
+        u => u.id !== userId && (u.username || '').toLowerCase() === cleanNewUsername.toLowerCase()
+      );
+      if (isTakenLocal) {
         return {
           success: false,
-          message: `Username "${cleanNewUsername}" sudah digunakan oleh akun lain. Silakan pilih username lain!`
+          message: `Username "${cleanNewUsername}" sudah digunakan. Silakan pilih username lain!`
         };
       }
+
       targetUser.username = cleanNewUsername;
+      targetUser.usernameLower = cleanNewUsername.toLowerCase();
     }
 
-    // Ganti password jika diisi
+    // Validasi & ganti password jika diisi
     if (isPasswordChanging) {
-      targetUser.password = newPassword.trim();
+      if (cleanNewPassword.length < 4) {
+        return { success: false, message: 'Password baru minimal 4 karakter.' };
+      }
+      targetUser.password = cleanNewPassword;
     }
 
     // Ganti Nama Profil jika diisi
@@ -224,32 +423,26 @@ const AuthManager = {
     }
 
     targetUser.updatedAt = Date.now();
-    users[userIndex] = targetUser;
-
-    // Simpan ke localStorage
-    this.saveUsers(users);
+    targetUser.cloudSynced = false;
 
     // Sinkronkan ke Firebase Cloud Firestore
     if (typeof FirebaseCloud !== 'undefined' && typeof FirebaseCloud.saveUser === 'function') {
-      FirebaseCloud.saveUser(targetUser).catch(e => console.warn('Gagal sync user ke Cloud:', e));
+      const synced = await FirebaseCloud.saveUser(targetUser);
+      targetUser.cloudSynced = synced;
     }
 
-    // Perbarui sesi aktif
-    const session = {
-      userId: targetUser.id,
-      username: targetUser.username,
-      name: targetUser.name,
-      avatar: targetUser.avatar,
-      loginTime: Date.now()
-    };
-    localStorage.setItem(MY_MONEY_SESSION_KEY, JSON.stringify(session));
+    // Simpan ke localStorage & perbarui sesi aktif
+    this.upsertLocalUser(targetUser);
+    this.setSession(targetUser);
 
-    window.dispatchEvent(new CustomEvent('auth:updated', { detail: { user: targetUser } }));
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('auth:updated', { detail: { user: targetUser } }));
+    }
 
     return {
       success: true,
       user: targetUser,
-      message: 'Profil akun (nama & foto profil template) berhasil diperbarui!'
+      message: 'Profil & pengaturan akun berhasil diperbarui!'
     };
   },
 
@@ -269,4 +462,3 @@ if (typeof module !== 'undefined' && module.exports) {
 
 // Inisialisasi saat script dimuat
 AuthManager.init();
-

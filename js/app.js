@@ -106,9 +106,21 @@ function initDOM() {
   DOM.mainDashboard = document.getElementById('mainDashboard');
   DOM.navLoggedInActions = document.getElementById('navLoggedInActions');
   DOM.mobileBottomNav = document.getElementById('mobileBottomNav');
+  DOM.authHeading = document.getElementById('authHeading');
+  DOM.authSubheading = document.getElementById('authSubheading');
+  DOM.authTabLogin = document.getElementById('authTabLogin');
+  DOM.authTabRegister = document.getElementById('authTabRegister');
   DOM.loginForm = document.getElementById('loginForm');
   DOM.loginUsername = document.getElementById('loginUsername');
   DOM.loginPassword = document.getElementById('loginPassword');
+  DOM.loginSubmitBtn = document.getElementById('loginSubmitBtn');
+  DOM.registerForm = document.getElementById('registerForm');
+  DOM.regAvatarGrid = document.getElementById('regAvatarGrid');
+  DOM.regAvatarLabel = document.getElementById('regAvatarLabel');
+  DOM.regName = document.getElementById('regName');
+  DOM.regUsername = document.getElementById('regUsername');
+  DOM.regPassword = document.getElementById('regPassword');
+  DOM.regSubmitBtn = document.getElementById('regSubmitBtn');
   DOM.loginErrorAlert = document.getElementById('loginErrorAlert');
   DOM.loginErrorMessage = document.getElementById('loginErrorMessage');
 
@@ -195,6 +207,9 @@ function checkAuthState() {
     refreshView();
 
     // Background sync from Cloud Firestore if available
+    if (typeof AuthManager !== 'undefined' && typeof AuthManager.syncCurrentUserWithCloud === 'function') {
+      AuthManager.syncCurrentUserWithCloud().catch(() => {});
+    }
     if (typeof StorageManager !== 'undefined' && typeof StorageManager.syncFromCloud === 'function') {
       StorageManager.syncFromCloud().catch(() => {});
     }
@@ -210,6 +225,7 @@ function checkAuthState() {
       DOM.mobileBottomNav.classList.add('hidden');
       DOM.mobileBottomNav.classList.remove('flex');
     }
+    renderRegisterAvatarStrip(activeRegAvatar);
   }
 
   if (typeof lucide !== 'undefined') {
@@ -278,38 +294,120 @@ function updateNavbarUser(user) {
   }
 }
 
+let activeRegAvatar = 'logo_sultan';
+
 /**
- * Render 16 Avatar Templates Grid in Profile Modal
+ * Shared Avatar Template Selector Builder (Grid for Profile Modal, Strip for Register Form)
  */
-function renderAvatarTemplateGrid(selectedId) {
-  if (!DOM.avatarTemplateGrid || typeof AuthManager === 'undefined') return;
-  DOM.avatarTemplateGrid.innerHTML = '';
+function renderAvatarChoices(containerEl, selectedId, onSelect, layout = 'grid') {
+  if (!containerEl || typeof AuthManager === 'undefined') return;
+  containerEl.innerHTML = '';
 
   const templates = AuthManager.AVATAR_TEMPLATES || [];
+  const isStrip = layout === 'strip';
+
   templates.forEach(tpl => {
     const isSelected = tpl.id === selectedId;
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = `relative flex flex-col items-center justify-center p-2 rounded-xl transition-all cursor-pointer ${
-      isSelected 
-        ? 'bg-amber-100/90 dark:bg-amber-950/80 ring-2 ring-amber-500 scale-105 shadow-sm' 
-        : 'bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200/80 dark:border-slate-800/80'
-    }`;
-    btn.onclick = () => selectModalAvatar(tpl.id);
+    btn.title = tpl.name;
+    btn.onclick = () => onSelect(tpl.id);
 
-    btn.innerHTML = `
-      <div class="w-8 h-8 rounded-xl bg-gradient-to-tr ${tpl.bg} ${tpl.text} flex items-center justify-center shadow-xs mb-1">
-        <i data-lucide="${tpl.icon}" class="w-4 h-4"></i>
-      </div>
-      <span class="text-[9px] font-semibold text-slate-700 dark:text-slate-300 truncate w-full text-center leading-tight">${tpl.name}</span>
-      ${isSelected ? `<div class="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-amber-500 text-white flex items-center justify-center text-[9px] shadow-sm"><i data-lucide="check" class="w-2.5 h-2.5"></i></div>` : ''}
-    `;
+    if (isStrip) {
+      btn.className = `relative shrink-0 p-1.5 rounded-xl transition-all cursor-pointer ${
+        isSelected
+          ? 'bg-amber-100/90 dark:bg-amber-950/80 ring-2 ring-amber-500 scale-105 shadow-sm'
+          : 'bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200/80 dark:border-slate-800/80'
+      }`;
+      btn.innerHTML = `
+        <div class="w-8 h-8 rounded-lg bg-gradient-to-tr ${tpl.bg} ${tpl.text} flex items-center justify-center shadow-xs">
+          <i data-lucide="${tpl.icon}" class="w-4 h-4"></i>
+        </div>
+        ${isSelected ? `<div class="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-amber-500 text-white flex items-center justify-center shadow-sm"><i data-lucide="check" class="w-2 h-2"></i></div>` : ''}
+      `;
+    } else {
+      btn.className = `relative flex flex-col items-center justify-center p-2 rounded-xl transition-all cursor-pointer ${
+        isSelected 
+          ? 'bg-amber-100/90 dark:bg-amber-950/80 ring-2 ring-amber-500 scale-105 shadow-sm' 
+          : 'bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200/80 dark:border-slate-800/80'
+      }`;
+      btn.innerHTML = `
+        <div class="w-8 h-8 rounded-xl bg-gradient-to-tr ${tpl.bg} ${tpl.text} flex items-center justify-center shadow-xs mb-1">
+          <i data-lucide="${tpl.icon}" class="w-4 h-4"></i>
+        </div>
+        <span class="text-[9px] font-semibold text-slate-700 dark:text-slate-300 truncate w-full text-center leading-tight">${tpl.name}</span>
+        ${isSelected ? `<div class="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-amber-500 text-white flex items-center justify-center text-[9px] shadow-sm"><i data-lucide="check" class="w-2.5 h-2.5"></i></div>` : ''}
+      `;
+    }
 
-    DOM.avatarTemplateGrid.appendChild(btn);
+    containerEl.appendChild(btn);
   });
 
   if (typeof lucide !== 'undefined') lucide.createIcons();
 }
+
+/**
+ * Render 16 Avatar Templates Grid in Profile Modal
+ */
+function renderAvatarTemplateGrid(selectedId) {
+  renderAvatarChoices(DOM.avatarTemplateGrid, selectedId, selectModalAvatar, 'grid');
+}
+
+/**
+ * Render Compact Horizontal Avatar Strip in Register Form
+ */
+function renderRegisterAvatarStrip(selectedId) {
+  renderAvatarChoices(DOM.regAvatarGrid, selectedId, selectRegAvatar, 'strip');
+}
+
+/**
+ * Handle Template Logo Selection in Register Form
+ */
+function selectRegAvatar(avatarId) {
+  activeRegAvatar = avatarId;
+  const tpl = AuthManager.getAvatarTemplate(avatarId);
+  if (DOM.regAvatarLabel) {
+    DOM.regAvatarLabel.textContent = tpl.name;
+  }
+  renderRegisterAvatarStrip(avatarId);
+}
+window.selectRegAvatar = selectRegAvatar;
+
+/**
+ * Switch Auth Mode Between Login and Register
+ */
+function switchAuthTab(mode = 'login') {
+  const isRegister = mode === 'register';
+  if (DOM.loginErrorAlert) DOM.loginErrorAlert.classList.add('hidden');
+
+  if (DOM.loginForm) DOM.loginForm.classList.toggle('hidden', isRegister);
+  if (DOM.registerForm) DOM.registerForm.classList.toggle('hidden', !isRegister);
+
+  const activeTabClass = 'flex-1 py-2 text-xs sm:text-sm font-bold rounded-xl bg-white dark:bg-slate-900 text-amber-600 dark:text-amber-400 shadow-xs transition-all flex items-center justify-center gap-1.5';
+  const inactiveTabClass = 'flex-1 py-2 text-xs sm:text-sm font-semibold rounded-xl text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-all flex items-center justify-center gap-1.5';
+
+  if (DOM.authTabLogin) DOM.authTabLogin.className = isRegister ? inactiveTabClass : activeTabClass;
+  if (DOM.authTabRegister) DOM.authTabRegister.className = isRegister ? activeTabClass : inactiveTabClass;
+
+  if (DOM.authHeading) {
+    DOM.authHeading.textContent = isRegister ? 'Buat Akun My Money' : 'Masuk ke My Money';
+  }
+  if (DOM.authSubheading) {
+    DOM.authSubheading.textContent = isRegister
+      ? 'Gratis & terbuka untuk semua pengguna, tersimpan otomatis'
+      : 'Kelola arus kas & rekapitulasi keuangan Anda';
+  }
+
+  if (isRegister) {
+    renderRegisterAvatarStrip(activeRegAvatar);
+    if (DOM.regName) DOM.regName.focus();
+  } else if (DOM.loginUsername) {
+    DOM.loginUsername.focus();
+  }
+
+  if (typeof lucide !== 'undefined') lucide.createIcons();
+}
+window.switchAuthTab = switchAuthTab;
 
 /**
  * Handle Template Logo Selection in Modal
@@ -452,58 +550,133 @@ function populateAccountSelects() {
 }
 
 /**
+ * Toggle loading indicator on submit buttons
+ */
+function setButtonLoading(btn, isLoading, loadingText) {
+  if (!btn) return;
+  if (isLoading) {
+    if (!btn.dataset.defaultHtml) {
+      btn.dataset.defaultHtml = btn.innerHTML;
+    }
+    btn.disabled = true;
+    btn.classList.add('opacity-70', 'cursor-wait');
+    btn.innerHTML = `<span>${loadingText}</span>`;
+  } else {
+    btn.disabled = false;
+    btn.classList.remove('opacity-70', 'cursor-wait');
+    if (btn.dataset.defaultHtml) {
+      btn.innerHTML = btn.dataset.defaultHtml;
+      if (typeof lucide !== 'undefined') lucide.createIcons();
+    }
+  }
+}
+
+/**
+ * Display error banner in auth card
+ */
+function showAuthError(message) {
+  if (DOM.loginErrorAlert && DOM.loginErrorMessage) {
+    DOM.loginErrorAlert.classList.remove('hidden');
+    DOM.loginErrorMessage.textContent = message;
+  }
+}
+
+/**
  * Event Listeners Setup
  */
 function setupEventListeners() {
-  // Login Form Submit (Clean and secure login)
+  // Login Form Submit (Async Cloud + Local verification)
   if (DOM.loginForm) {
-    DOM.loginForm.addEventListener('submit', (e) => {
+    DOM.loginForm.addEventListener('submit', async (e) => {
       e.preventDefault();
-      const u = DOM.loginUsername.value;
-      const p = DOM.loginPassword.value;
-      const res = AuthManager.login(u, p);
+      if (DOM.loginErrorAlert) DOM.loginErrorAlert.classList.add('hidden');
+      setButtonLoading(DOM.loginSubmitBtn, true, 'Memeriksa akun...');
 
-      if (res.success) {
-        if (DOM.loginErrorAlert) DOM.loginErrorAlert.classList.add('hidden');
-        DOM.loginForm.reset();
-        checkAuthState();
-        showToast(`Selamat datang kembali, ${res.user.username}!`, 'success');
-      } else {
-        if (DOM.loginErrorAlert) {
-          DOM.loginErrorAlert.classList.remove('hidden');
-          DOM.loginErrorMessage.textContent = res.message;
+      try {
+        const u = DOM.loginUsername.value;
+        const p = DOM.loginPassword.value;
+        const res = await AuthManager.login(u, p);
+
+        if (res.success) {
+          DOM.loginForm.reset();
+          checkAuthState();
+          showToast(`Selamat datang kembali, ${res.user.name || res.user.username}!`, 'success');
+        } else {
+          showAuthError(res.message);
         }
+      } finally {
+        setButtonLoading(DOM.loginSubmitBtn, false);
+      }
+    });
+  }
+
+  // Register Form Submit (Create unlimited user accounts & auto-save)
+  if (DOM.registerForm) {
+    DOM.registerForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (DOM.loginErrorAlert) DOM.loginErrorAlert.classList.add('hidden');
+      setButtonLoading(DOM.regSubmitBtn, true, 'Menyimpan akun...');
+
+      try {
+        const name = DOM.regName ? DOM.regName.value : '';
+        const username = DOM.regUsername ? DOM.regUsername.value : '';
+        const password = DOM.regPassword ? DOM.regPassword.value : '';
+
+        const res = await AuthManager.register({
+          name,
+          username,
+          password,
+          avatar: activeRegAvatar
+        });
+
+        if (res.success) {
+          DOM.registerForm.reset();
+          switchAuthTab('login');
+          checkAuthState();
+          showToast(res.message, 'success');
+        } else {
+          showAuthError(res.message);
+        }
+      } finally {
+        setButtonLoading(DOM.regSubmitBtn, false);
       }
     });
   }
 
   // Profile Form Submit (Update Profile Name, Avatar & Credentials)
   if (DOM.profileForm) {
-    DOM.profileForm.addEventListener('submit', (e) => {
+    DOM.profileForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       const currentUser = AuthManager.getCurrentUser();
       if (!currentUser) return;
 
-      const newName = DOM.editProfileName ? DOM.editProfileName.value.trim() : '';
-      const newAvatar = activeModalAvatar;
-      const newUsername = DOM.editUsername ? DOM.editUsername.value.trim() : '';
-      const currentPassword = DOM.editCurrentPassword ? DOM.editCurrentPassword.value : '';
-      const newPassword = DOM.editNewPassword ? DOM.editNewPassword.value.trim() : '';
+      const submitBtn = DOM.profileForm.querySelector('button[type="submit"]');
+      setButtonLoading(submitBtn, true, 'Menyimpan...');
 
-      const result = AuthManager.updateProfile(currentUser.id, {
-        newName,
-        newAvatar,
-        newUsername,
-        newPassword,
-        currentPassword
-      });
+      try {
+        const newName = DOM.editProfileName ? DOM.editProfileName.value.trim() : '';
+        const newAvatar = activeModalAvatar;
+        const newUsername = DOM.editUsername ? DOM.editUsername.value.trim() : '';
+        const currentPassword = DOM.editCurrentPassword ? DOM.editCurrentPassword.value : '';
+        const newPassword = DOM.editNewPassword ? DOM.editNewPassword.value.trim() : '';
 
-      if (result.success) {
-        showToast(result.message, 'success');
-        updateNavbarUser(result.user);
-        closeModal('profileModal');
-      } else {
-        showToast(result.message, 'error');
+        const result = await AuthManager.updateProfile(currentUser.id, {
+          newName,
+          newAvatar,
+          newUsername,
+          newPassword,
+          currentPassword
+        });
+
+        if (result.success) {
+          showToast(result.message, 'success');
+          updateNavbarUser(result.user);
+          closeModal('profileModal');
+        } else {
+          showToast(result.message, 'error');
+        }
+      } finally {
+        setButtonLoading(submitBtn, false);
       }
     });
   }
@@ -585,6 +758,29 @@ function setupEventListeners() {
   window.addEventListener('rekap:dataChanged', () => {
     refreshView();
     updateCategoryFilterDropdown();
+  });
+
+  // Listen to profile sync updates from Cloud Firestore
+  window.addEventListener('auth:updated', (e) => {
+    if (e && e.detail && e.detail.user) {
+      updateNavbarUser(e.detail.user);
+    }
+  });
+
+  // Sinkronisasi otomatis saat kembali membuka tab / aplikasi Android
+  let lastResumeSync = 0;
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      const now = Date.now();
+      if (now - lastResumeSync < 8000) return;
+      lastResumeSync = now;
+      if (typeof AuthManager !== 'undefined' && AuthManager.getCurrentUser()) {
+        AuthManager.syncCurrentUserWithCloud().catch(() => {});
+        if (typeof StorageManager !== 'undefined') {
+          StorageManager.syncFromCloud().catch(() => {});
+        }
+      }
+    }
   });
 }
 

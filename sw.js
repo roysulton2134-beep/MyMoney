@@ -1,9 +1,9 @@
 /**
  * sw.js - Service Worker for My Money Android PWA
- * Caches core assets for offline usage and standalone app experience.
+ * Network-First for app shell so Web & Android APK stay updated, with offline cache fallback.
  */
 
-const CACHE_NAME = 'my-money-cache-v4';
+const CACHE_NAME = 'my-money-cache-v5';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
@@ -39,11 +39,20 @@ self.addEventListener('activate', (e) => {
 });
 
 self.addEventListener('fetch', (e) => {
+  if (e.request.method !== 'GET') return;
+
+  const url = new URL(e.request.url);
+  if (url.origin !== self.location.origin) return;
+
   e.respondWith(
-    caches.match(e.request).then((cached) => {
-      return cached || fetch(e.request).catch(() => {
-        return cached;
-      });
-    })
+    fetch(e.request)
+      .then((networkRes) => {
+        if (networkRes && networkRes.status === 200) {
+          const copy = networkRes.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(e.request, copy));
+        }
+        return networkRes;
+      })
+      .catch(() => caches.match(e.request))
   );
 });

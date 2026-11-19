@@ -163,6 +163,12 @@ function generateSampleData() {
   ];
 }
 
+// Helper untuk daftar penghapusan tertunda saat offline
+function getPendingDeletesKey() {
+  const user = typeof AuthManager !== 'undefined' ? AuthManager.getCurrentUser() : null;
+  return user ? `my_money_pending_deletes_${user.id}` : 'my_money_pending_deletes_guest';
+}
+
 // Storage Manager
 const StorageManager = {
   // Fetch all transactions from storage for active user
@@ -170,17 +176,9 @@ const StorageManager = {
     try {
       const key = getUserStorageKey();
       const stored = localStorage.getItem(key);
-      if (!stored) {
-        // Seed initial sample for user_1
-        const user = typeof AuthManager !== 'undefined' ? AuthManager.getCurrentUser() : null;
-        if (user && user.id === 'user_1') {
-          const initial = generateSampleData();
-          this.saveAll(initial);
-          return initial;
-        }
-        return [];
-      }
-      return JSON.parse(stored);
+      if (!stored) return [];
+      const parsed = JSON.parse(stored);
+      return Array.isArray(parsed) ? parsed : [];
     } catch (e) {
       console.error('Gagal memuat transaksi dari penyimpanan lokal', e);
       return [];
@@ -188,16 +186,34 @@ const StorageManager = {
   },
 
   // Save full array to storage for active user
-  saveAll(transactions) {
+  saveAll(transactions, emitEvent = true) {
     try {
       const key = getUserStorageKey();
       localStorage.setItem(key, JSON.stringify(transactions));
-      window.dispatchEvent(new CustomEvent('rekap:dataChanged', { detail: { transactions } }));
+      if (emitEvent) {
+        window.dispatchEvent(new CustomEvent('rekap:dataChanged', { detail: { transactions } }));
+      }
       return true;
     } catch (e) {
       console.error('Gagal menyimpan transaksi ke penyimpanan lokal', e);
       return false;
     }
+  },
+
+  // Tandai 1 transaksi sudah tersinkron tanpa memicu redraw penuh
+  markSynced(id) {
+    const transactions = this.getAll();
+    const idx = transactions.findIndex(t => t.id === id);
+    if (idx !== -1 && transactions[idx].synced !== true) {
+      transactions[idx] = { ...transactions[idx], synced: true };
+      this.saveAll(transactions, false);
+    }
+  },
+
+  // Strip properti internal sebelum dikirim ke Firestore
+  toCloudPayload(tx) {
+    const { synced, ...clean } = tx;
+    return clean;
   },
 
   // Add a single transaction
@@ -211,7 +227,8 @@ const StorageManager = {
       category: txData.category || 'Lain-lain',
       account: txData.account || 'Tunai (Cash)',
       note: (txData.note || '').trim(),
-      createdAt: Date.now()
+      createdAt: Date.now(),
+      synced: false
     };
     transactions.unshift(newTx);
     this.saveAll(transactions);
@@ -219,7 +236,9 @@ const StorageManager = {
     // Sync to Cloud Firestore asynchronously
     const user = typeof AuthManager !== 'undefined' ? AuthManager.getCurrentUser() : null;
     if (user && typeof FirebaseCloud !== 'undefined') {
-      FirebaseCloud.saveTransaction(user.id, newTx);
+      FirebaseCloud.saveTransaction(user.id, this.toCloudPayload(newTx)).then(ok => {
+        if (ok) this.markSynced(newTx.id);
+      });
     }
 
     return newTx;
@@ -235,7 +254,8 @@ const StorageManager = {
       ...transactions[idx],
       ...updatedFields,
       amount: Number(updatedFields.amount !== undefined ? updatedFields.amount : transactions[idx].amount),
-      updatedAt: Date.now()
+      updatedAt: Date.now(),
+      synced: false
     };
 
     this.saveAll(transactions);
@@ -243,7 +263,9 @@ const StorageManager = {
     // Sync to Cloud Firestore asynchronously
     const user = typeof AuthManager !== 'undefined' ? AuthManager.getCurrentUser() : null;
     if (user && typeof FirebaseCloud !== 'undefined') {
-      FirebaseCloud.saveTransaction(user.id, transactions[idx]);
+      FirebaseCloud.saveTransaction(user.id, this.toCloudPayload(transactions[idx])).then(ok => {
+        if (ok) this.markSynced(id);
+      });
     }
 
     return transactions[idx];
@@ -255,23 +277,84 @@ const StorageManager = {
     const filtered = transactions.filter(t => t.id !== id);
     this.saveAll(filtered);
 
-    // Sync to Cloud Firestore asynchronously
+    // Sync delete to Cloud Firestore asynchronously (with offline queue)
     const user = typeof AuthManager !== 'undefined' ? AuthManager.getCurrentUser() : null;
     if (user && typeof FirebaseCloud !== 'undefined') {
-      FirebaseCloud.deleteTransaction(user.id, id);
+      FirebaseCloud.deleteTransaction(user.id, id).then(ok => {
+        if (!ok) {
+          try {
+            const pKey = getPendingDeletesKey();
+            const pending = JSON.parse(localStorage.getItem(pKey) || '[]');
+            if (!pending.includes(id)) {
+              pending.push(id);
+              localStorage.setItem(pKey, JSON.stringify(pending));
+            }
+          } catch (_) {}
+        }
+      });
     }
 
     return filtered;
   },
 
-  // Sinkronisasi dari Cloud Firestore
+  // Sinkronisasi dua arah dengan Cloud Firestore (mendukung transaksi offline & multi-perangkat)
   async syncFromCloud() {
     const user = typeof AuthManager !== 'undefined' ? AuthManager.getCurrentUser() : null;
     if (!user || typeof FirebaseCloud === 'undefined') return;
 
+    // 1. Kirim penghapusan tertunda
+    const pKey = getPendingDeletesKey();
+    let pendingDeletes = [];
+    try {
+      pendingDeletes = JSON.parse(localStorage.getItem(pKey) || '[]');
+    } catch (_) {
+      pendingDeletes = [];
+    }
+
+    if (pendingDeletes.length > 0) {
+      const remaining = [];
+      for (const delId of pendingDeletes) {
+        const ok = await FirebaseCloud.deleteTransaction(user.id, delId);
+        if (!ok) remaining.push(delId);
+      }
+      localStorage.setItem(pKey, JSON.stringify(remaining));
+      pendingDeletes = remaining;
+    }
+
+    // 2. Unggah transaksi lokal yang belum tersinkron ke Firestore
+    const localList = this.getAll();
+    const unsynced = [];
+    for (const tx of localList) {
+      if (tx.synced === false) {
+        const ok = await FirebaseCloud.saveTransaction(user.id, this.toCloudPayload(tx));
+        if (ok) {
+          tx.synced = true;
+        } else {
+          unsynced.push(tx);
+        }
+      }
+    }
+
+    // 3. Ambil daftar terbaru dari Cloud Firestore
     const cloudData = await FirebaseCloud.fetchTransactions(user.id);
-    if (cloudData && Array.isArray(cloudData) && cloudData.length > 0) {
-      this.saveAll(cloudData);
+    if (cloudData !== null && Array.isArray(cloudData)) {
+      const cloudMap = new Map();
+      cloudData
+        .filter(t => !pendingDeletes.includes(t.id))
+        .forEach(t => cloudMap.set(t.id, { ...t, synced: true }));
+
+      unsynced.forEach(t => {
+        if (!pendingDeletes.includes(t.id)) {
+          cloudMap.set(t.id, t);
+        }
+      });
+
+      const merged = Array.from(cloudMap.values()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      const prevRaw = JSON.stringify(localList);
+      const nextRaw = JSON.stringify(merged);
+      if (prevRaw !== nextRaw) {
+        this.saveAll(merged);
+      }
     }
   }
 };
