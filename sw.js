@@ -3,7 +3,7 @@
  * Network-First for app shell so Web & Android APK stay updated, with offline cache fallback.
  */
 
-const CACHE_NAME = 'my-money-cache-v6';
+const CACHE_NAME = 'my-money-cache-v7';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
@@ -15,6 +15,7 @@ const ASSETS_TO_CACHE = [
   './js/chart-manager.js',
   './js/app.js',
   './assets/logo.jpg',
+  './assets/logo-square.png',
   './assets/favicon.svg'
 ];
 
