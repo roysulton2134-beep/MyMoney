@@ -1,0 +1,12 @@
+<resources>
+    <color name="dialog_surface">#1E293B</color>
+    <color name="dialog_border">#334155</color>
+    <color name="dialog_title">#F8FAFC</color>
+    <color name="dialog_body">#CBD5E1</color>
+    <color name="btn_cancel_bg">#334155</color>
+    <color name="btn_cancel_text">#E2E8F0</color>
+    <color name="btn_exit_bg">#EF4444</color>
+    <color name="btn_exit_text">#FFFFFF</color>
+    <color name="btn_primary_bg">#F59E0B</color>
+    <color name="btn_primary_text">#0F172A</color>
+</resources>

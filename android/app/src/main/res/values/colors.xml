@@ -3,4 +3,14 @@
     <color name="primary_dark">#D97706</color>
     <color name="accent">#10B981</color>
     <color name="background_dark">#0F172A</color>
+    <color name="dialog_surface">#FFFFFF</color>
+    <color name="dialog_border">#E2E8F0</color>
+    <color name="dialog_title">#0F172A</color>
+    <color name="dialog_body">#475569</color>
+    <color name="btn_cancel_bg">#F1F5F9</color>
+    <color name="btn_cancel_text">#334155</color>
+    <color name="btn_exit_bg">#EF4444</color>
+    <color name="btn_exit_text">#FFFFFF</color>
+    <color name="btn_primary_bg">#F59E0B</color>
+    <color name="btn_primary_text">#0F172A</color>
 </resources>

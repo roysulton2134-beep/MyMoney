@@ -10,14 +10,24 @@ android {
         applicationId "com.mymoney.app"
         minSdk 21
         targetSdk 34
-        versionCode 3
-        versionName "1.1.1"
+        versionCode 5
+        versionName "1.2.1"
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        release {
+            storeFile rootProject.file("../android-release/signing.keystore")
+            storePassword "i2mfkPhegzbh"
+            keyAlias "mymoney-key"
+            keyPassword "i2mfkPhegzbh"
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig signingConfigs.release
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
@@ -30,6 +40,4 @@ android {
 
 dependencies {
     implementation 'androidx.appcompat:appcompat:1.6.1'
-    implementation 'com.google.android.material:material:1.11.0'
-    implementation 'androidx.swiperefreshlayout:swiperefreshlayout:1.1.0'
 }
