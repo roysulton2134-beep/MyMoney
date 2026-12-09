@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "com.mymoney.app",
+        "sha256_cert_fingerprints": ["0F:5E:F7:FE:92:1F:AF:8F:7A:4C:F8:2B:F2:D0:6D:29:04:F9:FD:D6:7D:26:A4:14:D3:0C:57:63:3F:B2:99:23"]
+      }
+    }]
