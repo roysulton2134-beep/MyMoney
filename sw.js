@@ -3,7 +3,7 @@
  * Network-First for app shell so Web & Android APK stay updated, with offline cache fallback.
  */
 
-const CACHE_NAME = 'my-money-cache-v5';
+const CACHE_NAME = 'my-money-cache-v6';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',

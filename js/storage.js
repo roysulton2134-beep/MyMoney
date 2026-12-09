@@ -9,42 +9,6 @@ function getUserStorageKey() {
   return user ? `my_money_transactions_${user.id}` : 'my_money_transactions_guest';
 }
 
-// Daftar Kategori Default
-const DEFAULT_CATEGORIES = {
-  income: [
-    'Gaji Pokok',
-    'Bisnis / Penjualan',
-    'Pekerjaan Sampingan',
-    'Bonus & Insentif',
-    'Investasi & Dividen',
-    'Hadiah & Hibah',
-    'Pengembalian Dana (Refund)',
-    'Lain-lain'
-  ],
-  expense: [
-    'Makanan & Minuman',
-    'Transportasi & Bensin',
-    'Belanja Kebutuhan',
-    'Tempat Tinggal / Kos',
-    'Tagihan (Listrik, Air, Wifi)',
-    'Hiburan & Langganan',
-    'Kesehatan & Medis',
-    'Pendidikan & Kursus',
-    'Donasi & Sedekah',
-    'Cicilan & Hutang',
-    'Lain-lain'
-  ]
-};
-
-// Daftar Akun / Metode Pembayaran Default
-const DEFAULT_ACCOUNTS = [
-  'Tunai (Cash)',
-  'Transfer Bank (BCA/Mandiri/BRI)',
-  'E-Wallet (GoPay/OVO/ShopeePay/DANA)',
-  'Kartu Kredit / Debit',
-  'Lainnya'
-];
-
 // Helper: Format number to Rupiah string
 function formatRupiah(amount, withPrefix = true) {
   const num = Number(amount) || 0;
@@ -80,87 +44,6 @@ function getTodayString() {
   const mm = String(today.getMonth() + 1).padStart(2, '0');
   const dd = String(today.getDate()).padStart(2, '0');
   return `${yyyy}-${mm}-${dd}`;
-}
-
-// Generate Realistic Sample Data for testing
-function generateSampleData() {
-  const now = new Date();
-  const yyyy = now.getFullYear();
-  const mm = String(now.getMonth() + 1).padStart(2, '0');
-  const padDay = (d) => String(d).padStart(2, '0');
-
-  return [
-    {
-      id: 'tx_sample_1',
-      type: 'income',
-      date: `${yyyy}-${mm}-${padDay(1)}`,
-      amount: 6500000,
-      category: 'Gaji Pokok',
-      account: 'Transfer Bank (BCA/Mandiri/BRI)',
-      note: 'Gaji Bulanan',
-      createdAt: Date.now() - 86400000 * 5
-    },
-    {
-      id: 'tx_sample_2',
-      type: 'expense',
-      date: `${yyyy}-${mm}-${padDay(2)}`,
-      amount: 1200000,
-      category: 'Tempat Tinggal / Kos',
-      account: 'Transfer Bank (BCA/Mandiri/BRI)',
-      note: 'Sewa Kos Bulanan',
-      createdAt: Date.now() - 86400000 * 4
-    },
-    {
-      id: 'tx_sample_3',
-      type: 'expense',
-      date: `${yyyy}-${mm}-${padDay(2)}`,
-      amount: 350000,
-      category: 'Tagihan (Listrik, Air, Wifi)',
-      account: 'E-Wallet (GoPay/OVO/ShopeePay/DANA)',
-      note: 'Token Listrik & Internet',
-      createdAt: Date.now() - 86400000 * 4
-    },
-    {
-      id: 'tx_sample_4',
-      type: 'expense',
-      date: `${yyyy}-${mm}-${padDay(3)}`,
-      amount: 185000,
-      category: 'Makanan & Minuman',
-      account: 'Tunai (Cash)',
-      note: 'Makan siang & belanja bahan harian',
-      createdAt: Date.now() - 86400000 * 3
-    },
-    {
-      id: 'tx_sample_5',
-      type: 'income',
-      date: `${yyyy}-${mm}-${padDay(4)}`,
-      amount: 850000,
-      category: 'Pekerjaan Sampingan',
-      account: 'Transfer Bank (BCA/Mandiri/BRI)',
-      note: 'Jasa Desain Proyek Lepas',
-      createdAt: Date.now() - 86400000 * 2
-    },
-    {
-      id: 'tx_sample_6',
-      type: 'expense',
-      date: `${yyyy}-${mm}-${padDay(4)}`,
-      amount: 90000,
-      category: 'Transportasi & Bensin',
-      account: 'Tunai (Cash)',
-      note: 'Bensin kendaraan & Parkir',
-      createdAt: Date.now() - 86400000 * 2
-    },
-    {
-      id: 'tx_sample_7',
-      type: 'expense',
-      date: `${yyyy}-${mm}-${padDay(Math.min(now.getDate(), 28))}`,
-      amount: 220000,
-      category: 'Belanja Kebutuhan',
-      account: 'E-Wallet (GoPay/OVO/ShopeePay/DANA)',
-      note: 'Belanja perlengkapan bulanan',
-      createdAt: Date.now() - 86400000
-    }
-  ];
 }
 
 // Helper untuk daftar penghapusan tertunda saat offline
@@ -224,8 +107,6 @@ const StorageManager = {
       type: txData.type, // 'income' or 'expense'
       date: txData.date || getTodayString(),
       amount: Number(txData.amount) || 0,
-      category: txData.category || 'Lain-lain',
-      account: txData.account || 'Tunai (Cash)',
       note: (txData.note || '').trim(),
       createdAt: Date.now(),
       synced: false

@@ -9,7 +9,6 @@ const AppState = {
   startDate: '',
   endDate: '',
   typeFilter: 'all', // 'all', 'income', 'expense'
-  categoryFilter: 'all',
   searchQuery: '',
   activeModalType: 'income', // 'income' or 'expense'
   editingId: null
@@ -88,8 +87,6 @@ document.addEventListener('DOMContentLoaded', () => {
   ThemeManager.init();
   initDOM();
   initDatePresets();
-  populateCategorySelects();
-  populateAccountSelects();
   setupEventListeners();
   setupCurrencyInputs();
 
@@ -149,6 +146,7 @@ function initDOM() {
   DOM.netBalance = document.getElementById('netBalance');
   DOM.expenseRatio = document.getElementById('expenseRatio');
   DOM.transactionCount = document.getElementById('transactionCount');
+  DOM.cashflowBarFill = document.getElementById('cashflowBarFill');
 
   // Table & Cards
   DOM.txTableBody = document.getElementById('txTableBody');
@@ -156,13 +154,12 @@ function initDOM() {
   DOM.txEmptyState = document.getElementById('txEmptyState');
 
   // Filters
-  DOM.periodSelect = document.getElementById('periodSelect');
+  DOM.periodPillBtns = document.querySelectorAll('.period-pill-btn');
   DOM.customDateRange = document.getElementById('customDateRange');
   DOM.startDateInput = document.getElementById('startDateInput');
   DOM.endDateInput = document.getElementById('endDateInput');
 
   DOM.typeFilterBtns = document.querySelectorAll('.type-filter-btn');
-  DOM.categoryFilterSelect = document.getElementById('categoryFilterSelect');
   DOM.searchInput = document.getElementById('searchInput');
 
   // Transaction Modal
@@ -174,8 +171,6 @@ function initDOM() {
   DOM.txIdInput = document.getElementById('txIdInput');
   DOM.txDateInput = document.getElementById('txDateInput');
   DOM.txAmountInput = document.getElementById('txAmountInput');
-  DOM.txCategorySelect = document.getElementById('txCategorySelect');
-  DOM.txAccountSelect = document.getElementById('txAccountSelect');
   DOM.txNoteInput = document.getElementById('txNoteInput');
 
   DOM.toastContainer = document.getElementById('toastContainer');
@@ -383,8 +378,8 @@ function switchAuthTab(mode = 'login') {
   if (DOM.loginForm) DOM.loginForm.classList.toggle('hidden', isRegister);
   if (DOM.registerForm) DOM.registerForm.classList.toggle('hidden', !isRegister);
 
-  const activeTabClass = 'flex-1 py-2 text-xs sm:text-sm font-bold rounded-xl bg-white dark:bg-slate-900 text-amber-600 dark:text-amber-400 shadow-xs transition-all flex items-center justify-center gap-1.5';
-  const inactiveTabClass = 'flex-1 py-2 text-xs sm:text-sm font-semibold rounded-xl text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-all flex items-center justify-center gap-1.5';
+  const activeTabClass = 'flex-1 py-2 text-xs sm:text-sm font-bold rounded-xl bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs transition-all flex items-center justify-center gap-1.5';
+  const inactiveTabClass = 'flex-1 py-2 text-xs sm:text-sm font-semibold rounded-xl text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white transition-all flex items-center justify-center gap-1.5';
 
   if (DOM.authTabLogin) DOM.authTabLogin.className = isRegister ? inactiveTabClass : activeTabClass;
   if (DOM.authTabRegister) DOM.authTabRegister.className = isRegister ? activeTabClass : inactiveTabClass;
@@ -503,50 +498,6 @@ function initDatePresets() {
 
   AppState.startDate = firstDay;
   AppState.endDate = today;
-}
-
-/**
- * Populate Category Dropdowns
- */
-function populateCategorySelects(targetType = 'income') {
-  const select = DOM.txCategorySelect;
-  if (!select) return;
-
-  const categories = DEFAULT_CATEGORIES[targetType] || [];
-  select.innerHTML = categories.map(cat => `<option value="${cat}">${cat}</option>`).join('');
-
-  // Update Category Filter dropdown
-  updateCategoryFilterDropdown();
-}
-
-/**
- * Update Category Filter dropdown based on current data
- */
-function updateCategoryFilterDropdown() {
-  const filterSelect = DOM.categoryFilterSelect;
-  if (!filterSelect) return;
-
-  const allTx = StorageManager.getAll();
-  const uniqueCats = new Set();
-  allTx.forEach(t => {
-    if (t.category) uniqueCats.add(t.category);
-  });
-
-  let options = '<option value="all">Semua Kategori</option>';
-  uniqueCats.forEach(cat => {
-    options += `<option value="${cat}">${cat}</option>`;
-  });
-  filterSelect.innerHTML = options;
-  filterSelect.value = AppState.categoryFilter;
-}
-
-/**
- * Populate Account Dropdowns
- */
-function populateAccountSelects() {
-  const select = DOM.txAccountSelect;
-  if (!select) return;
-  select.innerHTML = DEFAULT_ACCOUNTS.map(acc => `<option value="${acc}">${acc}</option>`).join('');
 }
 
 /**
@@ -681,18 +632,22 @@ function setupEventListeners() {
     });
   }
 
-  // Period filter change
-  if (DOM.periodSelect) {
-    DOM.periodSelect.addEventListener('change', (e) => {
-      AppState.period = e.target.value;
-      if (AppState.period === 'custom') {
-        DOM.customDateRange.classList.remove('hidden');
-        DOM.customDateRange.classList.add('flex');
-      } else {
-        DOM.customDateRange.classList.add('hidden');
-        DOM.customDateRange.classList.remove('flex');
-      }
-      refreshView();
+  // Period pill buttons (Bulan Ini, 7 Hari, Hari Ini, Semua, Pilih Tanggal)
+  if (DOM.periodPillBtns && DOM.periodPillBtns.length > 0) {
+    DOM.periodPillBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        DOM.periodPillBtns.forEach(p => {
+          p.className = 'period-pill-btn shrink-0 px-3 py-1.5 rounded-full text-xs font-medium bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center gap-1';
+        });
+        btn.className = 'period-pill-btn shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold bg-slate-900 dark:bg-amber-500 text-white shadow-2xs transition-colors flex items-center gap-1';
+
+        AppState.period = btn.dataset.period;
+        if (DOM.customDateRange) {
+          DOM.customDateRange.classList.toggle('hidden', AppState.period !== 'custom');
+          DOM.customDateRange.classList.toggle('flex', AppState.period === 'custom');
+        }
+        refreshView();
+      });
     });
   }
 
@@ -710,28 +665,18 @@ function setupEventListeners() {
     });
   }
 
-  // Type filter buttons (Semua, Pemasukan, Pengeluaran)
+  // Type filter buttons (Semua, Masuk, Keluar)
   DOM.typeFilterBtns.forEach(btn => {
     btn.addEventListener('click', () => {
       DOM.typeFilterBtns.forEach(b => {
-        b.classList.remove('bg-indigo-600', 'text-white', 'shadow-sm');
-        b.classList.add('bg-white', 'dark:bg-slate-800', 'text-slate-600', 'dark:text-slate-300', 'hover:bg-slate-50');
+        b.className = 'type-filter-btn flex-1 sm:flex-initial px-3.5 py-1.5 rounded-lg text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white transition-all';
       });
-      btn.classList.add('bg-indigo-600', 'text-white', 'shadow-sm');
-      btn.classList.remove('bg-white', 'dark:bg-slate-800', 'text-slate-600', 'dark:text-slate-300', 'hover:bg-slate-50');
+      btn.className = 'type-filter-btn flex-1 sm:flex-initial px-3.5 py-1.5 rounded-lg text-xs font-bold bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs transition-all';
 
       AppState.typeFilter = btn.dataset.type;
       refreshView();
     });
   });
-
-  // Category filter
-  if (DOM.categoryFilterSelect) {
-    DOM.categoryFilterSelect.addEventListener('change', (e) => {
-      AppState.categoryFilter = e.target.value;
-      refreshView();
-    });
-  }
 
   // Search input
   if (DOM.searchInput) {
@@ -757,7 +702,6 @@ function setupEventListeners() {
   // Listen to data change events
   window.addEventListener('rekap:dataChanged', () => {
     refreshView();
-    updateCategoryFilterDropdown();
   });
 
   // Listen to profile sync updates from Cloud Firestore
@@ -802,6 +746,38 @@ function setupCurrencyInputs() {
 }
 
 /**
+ * Safe HTML escaping for user-entered text
+ */
+function escapeHtml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+/**
+ * Shared descending sort helper (newest date first, then newest createdAt)
+ */
+function sortTransactionsDesc(transactions) {
+  return [...transactions].sort((a, b) => {
+    if (a.date !== b.date) {
+      return new Date(b.date) - new Date(a.date);
+    }
+    return (b.createdAt || 0) - (a.createdAt || 0);
+  });
+}
+
+/**
+ * Shared readable title for a transaction (supports legacy records with category)
+ */
+function getTransactionLabel(tx) {
+  const raw = (tx.note || '').trim() || (tx.category || '').trim();
+  if (raw) return escapeHtml(raw);
+  return tx.type === 'income' ? 'Pemasukan' : 'Pengeluaran';
+}
+
+/**
  * Filter transactions based on active state
  */
 function getFilteredTransactions() {
@@ -815,24 +791,18 @@ function getFilteredTransactions() {
       return false;
     }
 
-    // 2. Filter by Category
-    if (AppState.categoryFilter !== 'all' && t.category !== AppState.categoryFilter) {
-      return false;
-    }
-
-    // 3. Filter by Search Query
+    // 2. Filter by Search Query (note, legacy category, or amount)
     if (AppState.searchQuery) {
       const q = AppState.searchQuery;
       const matchNote = (t.note || '').toLowerCase().includes(q);
-      const matchCategory = (t.category || '').toLowerCase().includes(q);
-      const matchAccount = (t.account || '').toLowerCase().includes(q);
+      const matchLegacyCat = (t.category || '').toLowerCase().includes(q);
       const matchAmount = t.amount.toString().includes(q);
-      if (!matchNote && !matchCategory && !matchAccount && !matchAmount) {
+      if (!matchNote && !matchLegacyCat && !matchAmount) {
         return false;
       }
     }
 
-    // 4. Filter by Period
+    // 3. Filter by Period
     const tDate = t.date;
     if (AppState.period === 'today') {
       return tDate === todayStr;
@@ -880,7 +850,7 @@ function refreshView() {
 }
 
 /**
- * Update Top Metric Cards
+ * Update Hero Balance Card Metrics & Cashflow Bar
  */
 function updateMetrics(transactions) {
   let income = 0;
@@ -895,22 +865,32 @@ function updateMetrics(transactions) {
   });
 
   const net = income - expense;
-  const ratio = income > 0 ? ((expense / income) * 100).toFixed(1) : (expense > 0 ? 100 : 0);
+  const rawRatio = income > 0 ? (expense / income) * 100 : (expense > 0 ? 100 : 0);
+  const ratioText = rawRatio.toFixed(0);
+  const barPercent = Math.min(100, Math.max(0, rawRatio));
 
   if (DOM.totalIncome) DOM.totalIncome.textContent = formatRupiah(income);
   if (DOM.totalExpense) DOM.totalExpense.textContent = formatRupiah(expense);
-  
+
   if (DOM.netBalance) {
     DOM.netBalance.textContent = (net < 0 ? '- ' : '') + formatRupiah(Math.abs(net));
-    if (net >= 0) {
-      DOM.netBalance.className = 'text-xl sm:text-2xl font-bold tracking-tight text-emerald-600 dark:text-emerald-400 truncate';
-    } else {
-      DOM.netBalance.className = 'text-xl sm:text-2xl font-bold tracking-tight text-rose-600 dark:text-rose-400 truncate';
-    }
+    const colorClass = net < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-900 dark:text-white';
+    DOM.netBalance.className = `text-2xl sm:text-4xl font-extrabold tracking-tight tabular-nums mt-0.5 truncate ${colorClass}`;
   }
 
   if (DOM.expenseRatio) {
-    DOM.expenseRatio.textContent = `${ratio}% dari pemasukan`;
+    DOM.expenseRatio.textContent = `${ratioText}% terpakai`;
+  }
+
+  if (DOM.cashflowBarFill) {
+    DOM.cashflowBarFill.style.width = `${barPercent}%`;
+    let barColor = 'bg-emerald-500';
+    if (barPercent > 90) {
+      barColor = 'bg-rose-500';
+    } else if (barPercent > 70) {
+      barColor = 'bg-amber-500';
+    }
+    DOM.cashflowBarFill.className = `h-full rounded-full transition-all duration-500 ${barColor}`;
   }
 
   if (DOM.transactionCount) {
@@ -919,7 +899,7 @@ function updateMetrics(transactions) {
 }
 
 /**
- * Render Desktop Transaction Table
+ * Render Desktop Transaction Table (Minimal 4-Column View)
  */
 function renderTable(transactions) {
   if (!DOM.txTableBody) return;
@@ -932,47 +912,40 @@ function renderTable(transactions) {
 
   if (DOM.txEmptyState) DOM.txEmptyState.classList.add('hidden');
 
-  // Sort descending by date, then createdAt
-  const sorted = [...transactions].sort((a, b) => {
-    if (a.date !== b.date) {
-      return new Date(b.date) - new Date(a.date);
-    }
-    return (b.createdAt || 0) - (a.createdAt || 0);
-  });
+  const sorted = sortTransactionsDesc(transactions);
 
   DOM.txTableBody.innerHTML = sorted.map(tx => {
     const isIncome = tx.type === 'income';
-    const amountClass = isIncome ? 'text-emerald-600 dark:text-emerald-400 font-semibold' : 'text-rose-600 dark:text-rose-400 font-semibold';
-    const sign = isIncome ? '+ ' : '- ';
-    const typeBadge = isIncome
-      ? `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300">Pemasukan</span>`
-      : `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-100 text-rose-800 dark:bg-rose-950/80 dark:text-rose-300">Pengeluaran</span>`;
+    const amountClass = isIncome ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400';
+    const sign = isIncome ? '+' : '-';
+    const iconName = isIncome ? 'arrow-down-left' : 'arrow-up-right';
+    const iconBg = isIncome
+      ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400'
+      : 'bg-rose-50 text-rose-600 dark:bg-rose-950/60 dark:text-rose-400';
+    const label = getTransactionLabel(tx);
 
     return `
-      <tr class="hover:bg-slate-50/80 dark:hover:bg-slate-800/60 transition-colors border-b border-slate-100 dark:border-slate-800">
-        <td class="px-5 py-3.5 whitespace-nowrap text-sm text-slate-600 dark:text-slate-300">
-          <div class="font-medium text-slate-800 dark:text-slate-100">${formatDateIndo(tx.date)}</div>
-          <div class="text-xs text-slate-400">${tx.date}</div>
+      <tr class="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
+        <td class="px-5 py-3.5 whitespace-nowrap text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+          ${formatDateIndo(tx.date)}
         </td>
-        <td class="px-5 py-3.5 whitespace-nowrap text-sm">
-          ${typeBadge}
+        <td class="px-5 py-3.5 text-sm">
+          <div class="flex items-center gap-2.5">
+            <span class="w-7 h-7 rounded-lg ${iconBg} inline-flex items-center justify-center shrink-0">
+              <i data-lucide="${iconName}" class="w-3.5 h-3.5"></i>
+            </span>
+            <span class="font-semibold text-slate-800 dark:text-slate-100 truncate max-w-xs">${label}</span>
+          </div>
         </td>
-        <td class="px-5 py-3.5 whitespace-nowrap text-sm text-slate-700 dark:text-slate-300">
-          <div class="font-medium">${tx.category || '-'}</div>
-          <div class="text-xs text-slate-400">${tx.account || 'Tunai'}</div>
-        </td>
-        <td class="px-5 py-3.5 text-sm text-slate-600 dark:text-slate-300 max-w-xs truncate">
-          ${tx.note ? tx.note : '<span class="text-slate-400 italic">Tanpa catatan</span>'}
-        </td>
-        <td class="px-5 py-3.5 whitespace-nowrap text-sm text-right ${amountClass}">
+        <td class="px-5 py-3.5 whitespace-nowrap text-sm text-right font-bold tabular-nums ${amountClass}">
           ${sign}${formatRupiah(tx.amount)}
         </td>
-        <td class="px-5 py-3.5 whitespace-nowrap text-right text-sm font-medium">
-          <div class="flex items-center justify-end gap-1.5">
-            <button onclick="editTransaction('${tx.id}')" class="text-slate-500 dark:text-slate-400 hover:text-amber-600 p-2 rounded-lg hover:bg-amber-50 dark:hover:bg-slate-800 transition-colors" title="Edit Transaksi">
+        <td class="px-5 py-3.5 whitespace-nowrap text-right">
+          <div class="flex items-center justify-end gap-1">
+            <button onclick="editTransaction('${tx.id}')" class="text-slate-400 hover:text-amber-600 p-1.5 rounded-lg hover:bg-amber-50 dark:hover:bg-slate-800 transition-colors" title="Edit">
               <i data-lucide="edit-3" class="w-4 h-4"></i>
             </button>
-            <button onclick="deleteTransaction('${tx.id}')" class="text-slate-400 hover:text-rose-600 p-2 rounded-lg hover:bg-rose-50 dark:hover:bg-slate-800 transition-colors" title="Hapus Transaksi">
+            <button onclick="deleteTransaction('${tx.id}')" class="text-slate-400 hover:text-rose-600 p-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-slate-800 transition-colors" title="Hapus">
               <i data-lucide="trash-2" class="w-4 h-4"></i>
             </button>
           </div>
@@ -983,7 +956,7 @@ function renderTable(transactions) {
 }
 
 /**
- * Render Mobile Transaction Cards (Optimized for Android Screens)
+ * Render Mobile Transaction Rows (Airy Native Fintech List)
  */
 function renderMobileCards(transactions) {
   if (!DOM.txMobileContainer) return;
@@ -993,45 +966,37 @@ function renderMobileCards(transactions) {
     return;
   }
 
-  const sorted = [...transactions].sort((a, b) => {
-    if (a.date !== b.date) {
-      return new Date(b.date) - new Date(a.date);
-    }
-    return (b.createdAt || 0) - (a.createdAt || 0);
-  });
+  const sorted = sortTransactionsDesc(transactions);
 
   DOM.txMobileContainer.innerHTML = sorted.map(tx => {
     const isIncome = tx.type === 'income';
     const amountColor = isIncome ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400';
-    const sign = isIncome ? '+ ' : '- ';
+    const sign = isIncome ? '+' : '-';
     const iconName = isIncome ? 'arrow-down-left' : 'arrow-up-right';
-    const iconBg = isIncome ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/70 dark:text-emerald-300' : 'bg-rose-50 text-rose-600 dark:bg-rose-950/70 dark:text-rose-300';
+    const iconBg = isIncome
+      ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/70 dark:text-emerald-400'
+      : 'bg-rose-50 text-rose-600 dark:bg-rose-950/70 dark:text-rose-400';
+    const label = getTransactionLabel(tx);
 
     return `
-      <div class="p-3.5 bg-white dark:bg-slate-800/90 rounded-2xl border border-slate-200/90 dark:border-slate-700/80 shadow-xs flex flex-col gap-2">
-        <div class="flex items-start justify-between gap-2">
-          <div class="flex items-center gap-2.5">
-            <div class="w-8 h-8 rounded-xl ${iconBg} flex items-center justify-center shrink-0">
-              <i data-lucide="${iconName}" class="w-4 h-4"></i>
-            </div>
-            <div>
-              <div class="font-bold text-slate-800 dark:text-slate-100 text-sm leading-tight">${tx.category || '-'}</div>
-              <div class="text-[11px] text-slate-400 mt-0.5">${formatDateIndo(tx.date)} &bull; ${tx.account || 'Tunai'}</div>
-            </div>
+      <div class="px-4 py-3 flex items-center justify-between gap-2.5 active:bg-slate-50 dark:active:bg-slate-800/40 transition-colors">
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="w-9 h-9 rounded-xl ${iconBg} flex items-center justify-center shrink-0">
+            <i data-lucide="${iconName}" class="w-4 h-4"></i>
           </div>
-          <div class="text-right">
-            <div class="font-bold text-sm sm:text-base ${amountColor}">${sign}${formatRupiah(tx.amount)}</div>
+          <div class="min-w-0">
+            <div class="font-semibold text-slate-800 dark:text-slate-100 text-sm truncate">${label}</div>
+            <div class="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">${formatDateIndo(tx.date)}</div>
           </div>
         </div>
 
-        ${tx.note ? `<div class="text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-900/60 px-2.5 py-1.5 rounded-xl border border-slate-100 dark:border-slate-800">${tx.note}</div>` : ''}
-
-        <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-700/60">
-          <button onclick="editTransaction('${tx.id}')" class="px-2.5 py-1 text-xs font-medium text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 rounded-lg flex items-center gap-1 transition-colors">
-            <i data-lucide="edit-3" class="w-3.5 h-3.5"></i> Edit
+        <div class="flex items-center gap-1.5 shrink-0">
+          <span class="font-bold text-sm tabular-nums ${amountColor} mr-0.5">${sign}${formatRupiah(tx.amount)}</span>
+          <button onclick="editTransaction('${tx.id}')" class="w-7 h-7 rounded-lg text-slate-400 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-slate-800 flex items-center justify-center transition-colors" aria-label="Edit">
+            <i data-lucide="edit-3" class="w-3.5 h-3.5"></i>
           </button>
-          <button onclick="deleteTransaction('${tx.id}')" class="px-2.5 py-1 text-xs font-medium text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/60 hover:bg-rose-100 rounded-lg flex items-center gap-1 transition-colors">
-            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Hapus
+          <button onclick="deleteTransaction('${tx.id}')" class="w-7 h-7 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-slate-800 flex items-center justify-center transition-colors" aria-label="Hapus">
+            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
           </button>
         </div>
       </div>
@@ -1046,16 +1011,14 @@ function setModalType(type) {
   AppState.activeModalType = type;
 
   if (type === 'income') {
-    DOM.tabIncome.className = 'flex-1 py-2 text-center text-xs sm:text-sm font-semibold rounded-lg bg-emerald-500 text-white shadow-sm transition-all flex items-center justify-center gap-1.5';
-    DOM.tabExpense.className = 'flex-1 py-2 text-center text-xs sm:text-sm font-semibold rounded-lg text-slate-600 dark:text-slate-300 hover:text-slate-900 transition-all flex items-center justify-center gap-1.5';
-    DOM.modalTitle.textContent = AppState.editingId ? 'Edit Pemasukan' : 'Catat Pemasukan Baru';
+    DOM.tabIncome.className = 'flex-1 py-2 text-center text-xs sm:text-sm font-bold rounded-xl bg-emerald-500 text-white shadow-xs transition-all flex items-center justify-center gap-1.5';
+    DOM.tabExpense.className = 'flex-1 py-2 text-center text-xs sm:text-sm font-semibold rounded-xl text-slate-600 dark:text-slate-300 transition-all flex items-center justify-center gap-1.5';
+    DOM.modalTitle.textContent = AppState.editingId ? 'Edit Pemasukan' : 'Catat Pemasukan';
   } else {
-    DOM.tabExpense.className = 'flex-1 py-2 text-center text-xs sm:text-sm font-semibold rounded-lg bg-rose-500 text-white shadow-sm transition-all flex items-center justify-center gap-1.5';
-    DOM.tabIncome.className = 'flex-1 py-2 text-center text-xs sm:text-sm font-semibold rounded-lg text-slate-600 dark:text-slate-300 hover:text-slate-900 transition-all flex items-center justify-center gap-1.5';
-    DOM.modalTitle.textContent = AppState.editingId ? 'Edit Pengeluaran' : 'Catat Pengeluaran Baru';
+    DOM.tabExpense.className = 'flex-1 py-2 text-center text-xs sm:text-sm font-bold rounded-xl bg-rose-500 text-white shadow-xs transition-all flex items-center justify-center gap-1.5';
+    DOM.tabIncome.className = 'flex-1 py-2 text-center text-xs sm:text-sm font-semibold rounded-xl text-slate-600 dark:text-slate-300 transition-all flex items-center justify-center gap-1.5';
+    DOM.modalTitle.textContent = AppState.editingId ? 'Edit Pengeluaran' : 'Catat Pengeluaran';
   }
-
-  populateCategorySelects(type);
 }
 
 /**
@@ -1086,8 +1049,6 @@ function editTransaction(id) {
 
   DOM.txDateInput.value = tx.date;
   DOM.txAmountInput.value = tx.amount.toLocaleString('id-ID');
-  DOM.txCategorySelect.value = tx.category;
-  DOM.txAccountSelect.value = tx.account || DEFAULT_ACCOUNTS[0];
   DOM.txNoteInput.value = tx.note || '';
 
   DOM.txModal.classList.remove('modal-hidden');
@@ -1121,17 +1082,13 @@ function handleTransactionSubmit(e) {
     type: AppState.activeModalType,
     date: DOM.txDateInput.value || getTodayString(),
     amount: amount,
-    category: DOM.txCategorySelect.value,
-    account: DOM.txAccountSelect.value,
     note: DOM.txNoteInput.value
   };
 
   if (AppState.editingId) {
-    // Update existing
     StorageManager.update(AppState.editingId, txData);
     showToast('Transaksi berhasil diperbarui!', 'success');
   } else {
-    // Add new
     StorageManager.add(txData);
     showToast('Transaksi berhasil dicatat!', 'success');
   }

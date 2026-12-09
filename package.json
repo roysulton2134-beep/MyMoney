@@ -1,6 +1,6 @@
 {
   "name": "my-money",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "My Money - Aplikasi rekapitulasi pemasukan dan pengeluaran harian dengan fitur diagram grafik komparasi dan analisis kategori.",
   "scripts": {
     "start": "npx serve -l 3000 ."
